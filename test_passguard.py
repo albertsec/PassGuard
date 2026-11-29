@@ -65,7 +65,6 @@ def test_strong_password_score():
     ) == "Strong"
 
 
-
 def test_password_with_year_loses_score():
     normal_score = passguard.calculate_score("Abcdefgh567!", set())
     year_score = passguard.calculate_score("Abcdefgh2024!", set())
