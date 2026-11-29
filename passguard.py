@@ -1,11 +1,7 @@
 import string
+import math
+import re
 from getpass import getpass
-
-print("================================")
-print("       PASSGUARD v1.0")
-print("================================")
-print("Password Security Checker")
-print("Welcome!")
 
 
 def check_length(pw):
@@ -21,7 +17,6 @@ def check_lowercase(pw):
     for char in pw:
         if char.islower():
             return True
-
     return False
 
 
@@ -29,7 +24,6 @@ def check_uppercase(pw):
     for char in pw:
         if char.isupper():
             return True
-
     return False
 
 
@@ -37,7 +31,6 @@ def check_digit(pw):
     for char in pw:
         if char.isdigit():
             return True
-
     return False
 
 
@@ -45,11 +38,32 @@ def check_symbol(pw):
     for char in pw:
         if char in string.punctuation:
             return True
-
     return False
 
 
-def calculate_score(pw):
+def calculate_entropy(pw):
+    pool_size = 0
+
+    if check_lowercase(pw):
+        pool_size += 26
+
+    if check_uppercase(pw):
+        pool_size += 26
+
+    if check_digit(pw):
+        pool_size += 10
+
+    if check_symbol(pw):
+        pool_size += len(string.punctuation)
+
+    if pool_size == 0:
+        return 0
+
+    entropy = len(pw) * math.log2(pool_size)
+    return round(entropy, 2)
+
+
+def calculate_score(pw, common_passwords):
     score = check_length(pw)
 
     if check_lowercase(pw):
@@ -64,7 +78,22 @@ def calculate_score(pw):
     if check_symbol(pw):
         score += 1
 
-    return score
+    if is_common_password(pw, common_passwords):
+        return 0
+
+    if contains_common_word(pw, common_passwords):
+        score -= 1
+
+    if contains_year(pw):
+        score -= 1
+
+    if contains_keyboard_sequence(pw):
+        score -= 1
+
+    if contains_repeated_characters(pw):
+        score -= 1
+
+    return max(0, score)
 
 
 def get_strength(score):
@@ -93,6 +122,58 @@ def is_common_password(pw, common_passwords):
     return pw.lower() in common_passwords
 
 
+def contains_common_word(pw, common_passwords):
+    pw = pw.lower()
+
+    for common in common_passwords:
+        if len(common) >= 4 and common in pw:
+            return True
+
+    return False
+
+
+def contains_year(pw):
+    years = re.findall(r"(?:19|20)\d{2}", pw)
+    return len(years) > 0
+
+
+def contains_keyboard_sequence(pw):
+    sequences = [
+        # Keyboard horizontal sequences
+        "qwerty", "qwert", "werty",
+        "asdf", "asdfg", "sdfgh", "dfghj",
+        "fghjk", "ghjkl", "zxcv", "zxcvb",
+        "xcvb", "yuiop", "uiop",
+
+        # Keyboard reverse sequences
+        "ytrewq", "poiuy", "lkjhg",
+        "fdsa", "vcxz",
+
+        # Numeric sequences
+        "1234", "12345", "123456",
+        "2345", "3456", "4567", "5678",
+        "6789", "9876", "8765", "7654",
+        "6543", "5432", "4321", "3210",
+
+        # Common keyboard patterns
+        "1qaz", "2wsx", "3edc",
+        "qaz", "wsx", "edc",
+        "zaq", "xsw", "cde"
+    ]
+
+    pw = pw.lower()
+
+    for sequence in sequences:
+        if sequence in pw:
+            return True
+
+    return False
+
+
+def contains_repeated_characters(pw):
+    return re.search(r"(.)\1{3,}", pw) is not None
+
+
 def get_tips(pw):
     tips = []
 
@@ -114,36 +195,64 @@ def get_tips(pw):
     return tips
 
 
-common_passwords = load_common_passwords()
+def main():
+    print("================================")
+    print("       PASSGUARD v2.0")
+    print("================================")
+    print("Password Security Checker")
+    print("Welcome!")
 
-password = getpass("\nEnter your password: ")
+    common_passwords = load_common_passwords()
 
-score = calculate_score(password)
+    password = getpass("\nEnter your password: ")
 
-is_common = is_common_password(password, common_passwords)
+    score = calculate_score(password, common_passwords)
+    entropy = calculate_entropy(password)
 
-if is_common:
-    strength = "Weak"
-else:
-    strength = get_strength(score)
+    is_common = is_common_password(password, common_passwords)
+    has_common_word = contains_common_word(password, common_passwords)
+    has_year = contains_year(password)
+    has_keyboard_sequence = contains_keyboard_sequence(password)
+    has_repeated_characters = contains_repeated_characters(password)
 
-print("\n================================")
-print("       PASSWORD REPORT")
-print("================================")
+    if is_common:
+        strength = "Weak"
+    else:
+        strength = get_strength(score)
 
-print("Score:", score, "/ 6")
-print("Strength:", strength)
+    print("\n================================")
+    print("       PASSWORD REPORT")
+    print("================================")
 
-if is_common:
-    print("WARNING: This is a common password!")
+    print("Score:", score, "/ 6")
+    print("Strength:", strength)
+    print("Estimated Entropy:", entropy, "bits")
 
-print("\nTips:")
+    if is_common:
+        print("WARNING: This is a common password!")
 
-tips = get_tips(password)
+    if has_common_word:
+        print("WARNING: Contains a common word!")
 
-if tips:
-    for tip in tips:
-        print("-", tip)
-else:
-    print("No improvements needed!")
+    if has_year:
+        print("WARNING: Contains a year pattern!")
 
+    if has_keyboard_sequence:
+        print("WARNING: Contains a keyboard sequence!")
+
+    if has_repeated_characters:
+        print("WARNING: Contains repeated characters!")
+
+    print("\nTips:")
+
+    tips = get_tips(password)
+
+    if tips:
+        for tip in tips:
+            print("-", tip)
+    else:
+        print("No improvements needed!")
+
+
+if __name__ == "__main__":
+    main()
