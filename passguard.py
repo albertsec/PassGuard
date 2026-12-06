@@ -1,6 +1,8 @@
 import string
 import math
 import re
+import hashlib
+import requests
 from getpass import getpass
 
 
@@ -195,9 +197,46 @@ def get_tips(pw):
     return tips
 
 
+def check_password_breach(pw):
+    hashed = hashlib.sha1(pw.encode()).hexdigest().upper()
+
+    prefix = hashed[:5]
+    suffix = hashed[5:]
+
+    url = f"https://api.pwnedpasswords.com/range/{prefix}"
+
+    try:
+        response = requests.get(url, timeout=10)
+        response.raise_for_status()
+
+
+    except requests.exceptions.Timeout:
+        return None
+
+
+    except requests.exceptions.ConnectionError:
+        return None
+
+
+    except requests.exceptions.HTTPError:
+        return None
+
+
+    except requests.exceptions.RequestException:
+        return None
+
+    for line in response.text.splitlines():
+        hash_suffix, count = line.split(":")
+
+        if hash_suffix == suffix:
+            return int(count)
+
+    return 0
+
+
 def main():
     print("================================")
-    print("       PASSGUARD v2.0")
+    print("       PASSGUARD v3.0")
     print("================================")
     print("Password Security Checker")
     print("Welcome!")
@@ -205,6 +244,7 @@ def main():
     common_passwords = load_common_passwords()
 
     password = getpass("\nEnter your password: ")
+    breach_count = check_password_breach(password)
 
     score = calculate_score(password, common_passwords)
     entropy = calculate_entropy(password)
@@ -227,6 +267,16 @@ def main():
     print("Score:", score, "/ 6")
     print("Strength:", strength)
     print("Estimated Entropy:", entropy, "bits")
+
+    if breach_count is None:
+        print("Breach Check: Unavailable")
+
+    elif breach_count == 0:
+        print("Breach Check: Not found")
+
+    else:
+        print("Breach Check: FOUND!")
+        print("Times Seen:", breach_count)
 
     if is_common:
         print("WARNING: This is a common password!")

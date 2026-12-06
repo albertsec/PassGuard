@@ -1,4 +1,5 @@
 import passguard
+from unittest.mock import Mock, patch
 
 
 def test_check_length_weak():
@@ -81,3 +82,60 @@ def test_password2024_contains_common_word():
 def test_password2024_contains_year():
     assert passguard.contains_year("Password2024!") is True
 
+
+def test_check_password_breach_found():
+    response = Mock()
+    response.text = "1E4C9B93F3F0682250B6CF8331B7EE68FD8:42\n"
+
+    with patch("passguard.requests.get", return_value=response) as mock_get:
+        result = passguard.check_password_breach("password")
+
+    assert result == 42
+
+    mock_get.assert_called_once_with(
+        "https://api.pwnedpasswords.com/range/5BAA6",
+        timeout=10
+    )
+
+
+def test_check_password_breach_not_found():
+    response = Mock()
+    response.text = "0" * 35 + ":7\n"
+
+    with patch("passguard.requests.get", return_value=response):
+        result = passguard.check_password_breach("password")
+
+    assert result == 0
+
+
+def test_check_password_breach_timeout():
+    with patch(
+        "passguard.requests.get",
+        side_effect=passguard.requests.exceptions.Timeout
+    ):
+        result = passguard.check_password_breach("password")
+
+    assert result is None
+
+
+def test_check_password_breach_connection_error():
+    with patch(
+            "passguard.requests.get",
+            side_effect=passguard.requests.exceptions.ConnectionError
+    ):
+        result = passguard.check_password_breach("password")
+
+    assert result is None
+
+
+def test_check_password_breach_http_error():
+    response = Mock()
+
+    response.raise_for_status.side_effect = (
+        passguard.requests.exceptions.HTTPError
+    )
+
+    with patch("passguard.requests.get", return_value=response):
+        result = passguard.check_password_breach("password")
+
+    assert result is None
